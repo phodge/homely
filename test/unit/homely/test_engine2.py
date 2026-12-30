@@ -639,3 +639,23 @@ def test_package_cleanup_after_noop_erase(HOME, monkeypatch):
         ['sudo', 'yum', 'erase', 'ctags', '--assumeyes'],
     ]
     assert 'InstalledPackage:yum:ctags' not in FactConfig().jsondata
+
+
+def test_cleanup_same_filename_in_similarly_named_directories(tmp_path):
+    from homely._engine2 import Engine
+    from homely.files import LineInFile
+
+    cfgpath = str(tmp_path / 'engine.json')
+    old = tmp_path / 'venv-7' / '.gutctags'
+    keep = tmp_path / 'venv-70' / '.gutctags'
+    e = Engine(cfgpath)
+    for path in (old, keep):
+        path.parent.mkdir()
+        e.run(LineInFile(str(path), '--exclude=build'))
+    e.cleanup(e.RAISE)
+
+    e = Engine(cfgpath)
+    e.run(LineInFile(str(keep), '--exclude=build'))
+    e.cleanup(e.RAISE)
+    assert not old.exists()
+    assert keep.read_text() == '--exclude=build\n'
