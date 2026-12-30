@@ -659,3 +659,25 @@ def test_cleanup_same_filename_in_similarly_named_directories(tmp_path):
     e.cleanup(e.RAISE)
     assert not old.exists()
     assert keep.read_text() == '--exclude=build\n'
+
+
+def test_cleanup_summary_excludes_active_paths(tmp_path):
+    from unittest.mock import patch
+
+    from homely._engine2 import Engine
+    from homely.files import MakeDir
+
+    cfgpath = str(tmp_path / 'engine.json')
+    e = Engine(cfgpath)
+    e.run(MakeDir(str(tmp_path / 'keep')))
+    e.run(MakeDir(str(tmp_path / 'drop')))
+    # A pre-existing directory was never Homely's to remove.
+    (tmp_path / 'existing').mkdir()
+    e.run(MakeDir(str(tmp_path / 'existing')))
+    e.cleanup(e.RAISE)
+
+    e = Engine(cfgpath)
+    e.run(MakeDir(str(tmp_path / 'keep')))
+    with patch('homely._engine2.note') as note:
+        e.cleanup(e.RAISE)
+    note.assert_any_call('Checking for cleanup (cleaners: 0, paths: 1) ...')
