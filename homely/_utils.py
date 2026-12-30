@@ -556,20 +556,16 @@ def isnecessarypath(parent: str, child: str) -> bool:
     parts = child.split('/')
     while len(parts):
         prefix = os.path.realpath(join(prefix, parts.pop(0)))
-        common = os.path.commonprefix([prefix, head])
 
         # if at any time we stumble upon the parent as we are reconstructing
         # the path, then we are dependent on the parent
         if prefix == fullparent and len(parts):
             return True
 
-        # if they refer to the same thing up to this point, check to see if the
-        # next parts are also the same
-        if len(common) == len(head):
-            # if the next item of child's path is the tail of parent, then they
-            # must refer to the same thing
-            if len(parts) and tail == parts[0]:
-                return True
+        # Match the containing directory exactly: e.g. venv-7/.gutctags
+        # is not required by venv-70/.gutctags.
+        if prefix == head and parts and tail == parts[0]:
+            return True
 
     return False
 

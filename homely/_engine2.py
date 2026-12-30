@@ -294,7 +294,7 @@ class Engine(_AccessibleFacts):
         cfg_modified = False
 
         # what claims does this helper make?
-        self._claims.update(*helper.getclaims())
+        self._claims.update(helper.getclaims())
 
         # take ownership of paths
         for path, type_ in helper.pathsownable().items():
@@ -354,8 +354,9 @@ class Engine(_AccessibleFacts):
 
     def cleanup(self, conflicts):
         assert conflicts in (self.RAISE, self.WARN, self.POSTPONE, self.ASK)
-        note("CLEANING UP %d items ..." % (
-            len(self._old_cleaners) + len(self._created)))
+        candidates = self._created.intersection(self._old_paths_owned)
+        note("Checking for cleanup (cleaners: %d, paths: %d) ..." % (
+            len(self._old_cleaners), len(candidates)))
         stack = list(self._old_cleaners)
         affected = []
         while len(stack):

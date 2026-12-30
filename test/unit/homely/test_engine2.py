@@ -589,3 +589,95 @@ def test_writefile_usage(tmpdir):
     e.cleanup(e.RAISE)
     del e
     assert not os.path.exists(f3)
+
+
+def test_package_claim_survives_changed_methods(HOME, monkeypatch):
+    import homely.install as install
+    from homely._engine2 import Engine
+    from homely._utils import ENGINE2_CONFIG_PATH, mkcfgdir
+
+    mkcfgdir()
+    commands = []
+    monkeypatch.setattr(install, 'execute', commands.append)
+    monkeypatch.setattr(install, 'haveexecutable', lambda cmd: cmd == 'brew')
+    e = Engine(ENGINE2_CONFIG_PATH)
+    e.run(install.InstallPackage('ripgrep', {}, 'rg'))
+    e.cleanup(e.RAISE)
+    assert commands == [['brew', 'install', 'ripgrep']]
+
+    # Changing only the apt override leaves the original brew cleaner pending.
+    monkeypatch.setattr(install, 'haveexecutable', lambda cmd: True)
+    e = Engine(ENGINE2_CONFIG_PATH)
+    e.run(install.InstallPackage('ripgrep', {'apt': False}, 'rg'))
+    e.cleanup(e.RAISE)
+    assert commands == [['brew', 'install', 'ripgrep']]
+
+    # The original installer still owns the package once it is dropped.
+    Engine(ENGINE2_CONFIG_PATH).cleanup(e.RAISE)
+    assert commands[1:] == [['brew', 'uninstall', 'ripgrep']]
+
+
+def test_package_cleanup_after_noop_erase(HOME, monkeypatch):
+    import homely.install as install
+    from homely._engine2 import Engine
+    from homely._utils import ENGINE2_CONFIG_PATH, FactConfig, mkcfgdir
+
+    mkcfgdir()
+    commands = []
+    monkeypatch.setattr(install, 'execute', commands.append)
+    monkeypatch.setattr(install, 'haveexecutable', lambda cmd: cmd == 'yum')
+    monkeypatch.setattr(install, 'allowinteractive', lambda: True)
+    e = Engine(ENGINE2_CONFIG_PATH)
+    e.run(install.InstallPackage('ctags', {}, None))
+    e.cleanup(e.RAISE)
+
+    # yum can exit successfully even when there is nothing left to erase.
+    Engine(ENGINE2_CONFIG_PATH).cleanup(e.RAISE)
+    Engine(ENGINE2_CONFIG_PATH).cleanup(e.RAISE)
+    assert commands == [
+        ['sudo', 'yum', 'install', 'ctags', '--assumeyes'],
+        ['sudo', 'yum', 'erase', 'ctags', '--assumeyes'],
+    ]
+    assert 'InstalledPackage:yum:ctags' not in FactConfig().jsondata
+
+
+def test_cleanup_same_filename_in_similarly_named_directories(tmp_path):
+    from homely._engine2 import Engine
+    from homely.files import LineInFile
+
+    cfgpath = str(tmp_path / 'engine.json')
+    old = tmp_path / 'venv-7' / '.gutctags'
+    keep = tmp_path / 'venv-70' / '.gutctags'
+    e = Engine(cfgpath)
+    for path in (old, keep):
+        path.parent.mkdir()
+        e.run(LineInFile(str(path), '--exclude=build'))
+    e.cleanup(e.RAISE)
+
+    e = Engine(cfgpath)
+    e.run(LineInFile(str(keep), '--exclude=build'))
+    e.cleanup(e.RAISE)
+    assert not old.exists()
+    assert keep.read_text() == '--exclude=build\n'
+
+
+def test_cleanup_summary_excludes_active_paths(tmp_path):
+    from unittest.mock import patch
+
+    from homely._engine2 import Engine
+    from homely.files import MakeDir
+
+    cfgpath = str(tmp_path / 'engine.json')
+    e = Engine(cfgpath)
+    e.run(MakeDir(str(tmp_path / 'keep')))
+    e.run(MakeDir(str(tmp_path / 'drop')))
+    # A pre-existing directory was never Homely's to remove.
+    (tmp_path / 'existing').mkdir()
+    e.run(MakeDir(str(tmp_path / 'existing')))
+    e.cleanup(e.RAISE)
+
+    e = Engine(cfgpath)
+    e.run(MakeDir(str(tmp_path / 'keep')))
+    with patch('homely._engine2.note') as note:
+        e.cleanup(e.RAISE)
+    note.assert_any_call('Checking for cleanup (cleaners: 0, paths: 1) ...')
