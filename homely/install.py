@@ -349,7 +349,7 @@ class PackageCleaner(Cleaner):
                 cmd.insert(0, 'sudo')
             try:
                 execute(cmd)
-                return
+                return []  # no affected paths for the engine to revisit
             finally:
                 # always clear the fact
                 self._clearfact(factname)

@@ -294,7 +294,7 @@ class Engine(_AccessibleFacts):
         cfg_modified = False
 
         # what claims does this helper make?
-        self._claims.update(*helper.getclaims())
+        self._claims.update(helper.getclaims())
 
         # take ownership of paths
         for path, type_ in helper.pathsownable().items():
